@@ -1,0 +1,122 @@
+﻿@page "/dashboard"
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<h3>Admin Dashboard</h3>
+
+<h5>Set Registration Period</h5>
+<input type="datetime-local" @bind="startDate" />
+<input type="datetime-local" @bind="endDate" />
+<button class="btn btn-primary" @onclick="SavePeriod">Save Period</button>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info mt-2">@message</div>
+}
+
+<hr />
+<h5> Submitted Registrations</h5>
+
+@if (registrations == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!registrations.Any())
+{
+    <p>No students registered yet.</p>
+}
+else
+{
+    @foreach (var reg in registrations)
+    {
+        <div class="card p-3 mb-3">
+            <h6>Student ID: @reg.StudentId (@reg.StudentDept - @reg.StudentCollege)</h6>
+            <p><b>Submitted:</b> @reg.SubmittedAt?.ToLocalTime()</p>
+            <ul>
+                @foreach (var c in reg.Courses)
+                {
+                    <li>@c.Title - @c.Lecturer (@c.Day, @c.TimeSlot)</li>
+                }
+            </ul>
+            <button class="btn btn-sm btn-danger" @onclick="() => DeleteRegistration(reg.FormId)">Delete</button>
+            <button class="btn btn-sm btn-outline-primary mt-2" @onclick="() => ViewSchedule(reg.StudentId)">
+                 View Schedule
+            </button>
+
+
+        </div>
+    }
+}
+
+@code {
+    private DateTime startDate = DateTime.UtcNow;
+    private DateTime endDate = DateTime.UtcNow.AddDays(7);
+    private string? message;
+    private List<RegistrationDisplay>? registrations;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRegistrations();
+    }
+
+    private async Task SavePeriod()
+    {
+        var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+        if (string.IsNullOrEmpty(token))
+        {
+            message = "Not authorized.";
+            return;
+        }
+
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var data = new { StartUtc = startDate, EndUtc = endDate };
+        var response = await Http.PostAsJsonAsync("https://localhost:7199/api/admin/registration-period", data);
+
+        message = response.IsSuccessStatusCode ? "Period saved." : "Error updating registration period.";
+    }
+
+    private async Task LoadRegistrations()
+    {
+        var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        registrations = await Http.GetFromJsonAsync<List<RegistrationDisplay>>("https://localhost:7199/api/admin/registrations");
+    }
+
+    private async Task DeleteRegistration(int formId)
+    {
+        var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        await Http.DeleteAsync($"https://localhost:7199/api/admin/registration/{formId}");
+        await LoadRegistrations();
+    }
+
+    public class RegistrationDisplay
+    {
+        public int FormId { get; set; }
+        public long StudentId { get; set; }
+        public string? StudentCollege { get; set; }
+        public string? StudentDept { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public List<CourseDisplay> Courses { get; set; } = new();
+    }
+
+    public class CourseDisplay
+    {
+        public string? Title { get; set; }
+        public string? Lecturer { get; set; }
+        public string? Day { get; set; }
+        public string? TimeSlot { get; set; }
+    }
+    private void ViewSchedule(long studentId)
+    {
+        Nav.NavigateTo($"/schedule/{studentId}");
+    }
+
+}

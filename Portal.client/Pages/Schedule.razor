@@ -1,0 +1,117 @@
+﻿@page "/schedule"
+@page "/schedule/{studentId:long}"
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<h3>@pageTitle</h3>
+
+@if (!loaded)
+{
+    <p><em>Loading schedule...</em></p>
+}
+else if (schedule == null || !schedule.Any())
+{
+    <p>No schedule found.</p>
+}
+else
+{
+    <table class="table table-bordered mt-3">
+        <thead>
+            <tr>
+                <th>Course</th>
+                <th>Lecturer</th>
+                <th>Day</th>
+                <th>Time Slot</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in schedule)
+            {
+                <tr>
+                    <td>@s.CourseTitle</td>
+                    <td>@s.LecturerName</td>
+                    <td>@s.Day</td>
+                    <td>@s.TimeSlot</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info mt-3">@message</div>
+}
+
+@code {
+    [Parameter] public long? studentId { get; set; }
+
+    private bool loaded = false;
+    private List<ScheduleItem> schedule = new();
+    private string? message;
+    private string pageTitle = "Your Registered Schedule";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+            if (string.IsNullOrEmpty(token))
+            {
+                Nav.NavigateTo("/loginpage", true);
+                return;
+            }
+
+            Http.DefaultRequestHeaders.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+            long targetId;
+
+            if (studentId.HasValue)
+            {
+                
+                targetId = studentId.Value;
+                pageTitle = $"Student Schedule (ID: {targetId})";
+            }
+            else
+            {
+               
+                var userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+                if (string.IsNullOrEmpty(userId))
+                {
+                    Nav.NavigateTo("/loginpage", true);
+                    return;
+                }
+
+                targetId = long.Parse(userId);
+                pageTitle = "Your Registered Schedule";
+            }
+
+           
+            var response = await Http.GetAsync($"https://localhost:7199/api/registration/schedule/{targetId}");
+            if (response.IsSuccessStatusCode)
+            {
+                schedule = await response.Content.ReadFromJsonAsync<List<ScheduleItem>>() ?? new();
+            }
+            else
+            {
+                message = $"Error loading schedule: {response.StatusCode}";
+            }
+
+            loaded = true;
+        }
+        catch (Exception ex)
+        {
+            message = $"Error: {ex.Message}";
+        }
+    }
+
+    public class ScheduleItem
+    {
+        public string? CourseTitle { get; set; }
+        public string? LecturerName { get; set; }
+        public string? Day { get; set; }
+        public string? TimeSlot { get; set; }
+    }
+}

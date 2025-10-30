@@ -1,0 +1,42 @@
+# Build and user folders
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Logs and temporary files
+*.log
+*.tlog
+*.tmp
+
+# Local database files
+*.mdf
+*.ldf
+/App_Data/
+
+# Environment and secrets
+appsettings.Development.json
+secrets.json
+.env
+
+# Frontend cache and build files
+node_modules/
+wwwroot/css/*.map
+wwwroot/dist/
+wwwroot/node_modules/
+__pycache__/
+
+# IDE / OS metadata
+*.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# OneDrive / Backup metadata
+~$*
+*.tmp
+*.bak
+*.old

@@ -1,0 +1,63 @@
+﻿@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<nav class="nav flex-column p-3">
+    @if (isLoaded)
+    {
+        if (isLoggedIn)
+        {
+            if (role == "Student")
+            {
+                <NavLink href="/home" class="nav-link" Match="NavLinkMatch.All"> Home</NavLink>
+                <NavLink href="/registration" class="nav-link"> Register Courses</NavLink>
+                <NavLink href="/schedule" class="nav-link"> View Schedule</NavLink>
+            }
+            else if (role == "Admin")
+            {
+                <NavLink href="/dashboard" class="nav-link"> Dashboard</NavLink>
+                
+            }
+
+            <button class="btn btn-link text-danger mt-4 w-100 text-start logout-btn" @onclick="Logout">
+                 Logout
+            </button>
+        }
+        else
+        {
+            <NavLink href="/" class="nav-link"> Login</NavLink>
+        }
+    }
+</nav>
+
+@code {
+    private bool isLoggedIn = false;
+    private bool isLoaded = false;
+    private string role = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await RefreshUserState();
+            isLoaded = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshUserState()
+    {
+        role = await JS.InvokeAsync<string>("localStorage.getItem", "role");
+        isLoggedIn = !string.IsNullOrEmpty(role);
+    }
+
+    private async Task Logout()
+    {
+        await JS.InvokeVoidAsync("localStorage.removeItem", "token");
+        await JS.InvokeVoidAsync("localStorage.removeItem", "role");
+        await JS.InvokeVoidAsync("localStorage.removeItem", "userId");
+
+        isLoggedIn = false;
+        role = "";
+        Nav.NavigateTo("/loginpage", forceLoad: true);
+    }
+}

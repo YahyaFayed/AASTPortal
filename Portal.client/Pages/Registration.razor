@@ -1,0 +1,242 @@
+﻿@page "/registration"
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<h3>Course Registration</h3>
+
+@if (!loaded)
+{
+    <p><em>Loading available courses...</em></p>
+}
+else
+{
+    <h5> Available Courses</h5>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Course Title</th>
+                <th>Lecturer</th>
+                <th>Day</th>
+                <th>Time Slot</th>
+                <th>Credit Hours</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in availableCourses)
+            {
+                <tr>
+                    <td>@c.CourseTitle</td>
+                    <td>@c.LecturerName</td>
+                    <td>@c.Day</td>
+                    <td>@c.TimeSlot</td>
+                    <td>@c.CreditHours</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" @onclick="() => AddCourse(c.Id)">Add</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    
+    <h5 class="mt-4"> Temporary Registration (Before Submit)</h5>
+    //dah DTO lel class offering
+    @if (selectedCourses.Any())
+    {
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>Course</th>
+                    <th>Lecturer</th>
+                    <th>Day</th>
+                    <th>Time</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in selectedCourses)
+                {
+                    <tr>
+                        <td>@c.CourseTitle</td>
+                        <td>@c.LecturerName</td>
+                        <td>@c.Day</td>
+                        <td>@c.TimeSlot</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" @onclick="() => RemoveCourse(c.Id)">Remove</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <button class="btn btn-success mt-2" @onclick="SubmitRegistration">Submit Registration</button>
+    }
+    else     
+    {
+        <p class="text-muted">No courses selected yet.</p>
+    }
+
+    <hr />
+    <button class="btn btn-outline-secondary mt-3" @onclick="ViewPreviousRegistration">Last Registration Schedule</button>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert alert-info mt-3">@message</div>
+    }
+
+    @if (previousCourses != null && previousCourses.Any())
+    {
+        <h5 class="mt-4"> Registration Schedule</h5>
+        <table class="table table-bordered">
+            <thead>
+                <tr><th>Course</th><th>Lecturer</th><th>Day</th><th>Time</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in previousCourses)
+                {
+                    <tr>
+                        <td>@c.CourseTitle</td>
+                        <td>@c.LecturerName</td>
+                        <td>@c.Day</td>
+                        <td>@c.TimeSlot</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private List<ClassOfferingDto> availableCourses = new();
+    private List<ClassOfferingDto> selectedCourses = new();
+    private List<ClassOfferingDto> previousCourses = new();
+    private string? message;
+    private bool loaded = false;
+    private long studentRegNum;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var userIdStr = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+        studentRegNum = long.TryParse(userIdStr, out var n) ? n : 401;
+
+        await LoadAvailableCourses();
+        await LoadTemporaryCourses();
+    }
+
+    private async Task LoadAvailableCourses()
+    {
+        availableCourses = await Http.GetFromJsonAsync<List<ClassOfferingDto>>(
+            $"https://localhost:7199/api/registration/available/{studentRegNum}");
+        loaded = true;
+    }
+
+    private async Task LoadTemporaryCourses()
+    {
+        var res = await Http.GetAsync($"https://localhost:7199/api/registration/student/{studentRegNum}");
+        if (res.IsSuccessStatusCode)
+        {
+            var forms = await res.Content.ReadFromJsonAsync<List<RegistrationFormDto>>();
+            var activeForm = forms?.FirstOrDefault(f => !f.IsSubmitted);
+            if (activeForm != null)
+            {
+                selectedCourses = activeForm.Lines.Select(l => new ClassOfferingDto
+                {
+                    Id = l.ClassOffering.Id,
+                    CourseTitle = l.ClassOffering.CourseTitle,
+                    LecturerName = l.ClassOffering.LecturerName,
+                    Day = l.ClassOffering.Day,
+                    TimeSlot = l.ClassOffering.TimeSlot,
+                    CreditHours = l.ClassOffering.CreditHours
+                }).ToList();
+            }
+        }
+    }
+
+    private async Task AddCourse(int offeringId)
+    {
+        
+        var course = availableCourses.FirstOrDefault(c => c.Id == offeringId);
+        if (course != null && !selectedCourses.Any(c => c.Id == offeringId))
+            selectedCourses.Add(course);
+
+        
+        var req = new AddCourseRequest { StudentId = studentRegNum, ClassOfferingId = offeringId };
+        var res = await Http.PostAsJsonAsync("https://localhost:7199/api/registration/add", req);
+
+        if (res.IsSuccessStatusCode)
+        {
+            message = $"Added {course?.CourseTitle} successfully.";
+        }
+        else
+        {
+            var body = await res.Content.ReadAsStringAsync();
+            message = $"Error adding course: {body}";
+           
+            selectedCourses.RemoveAll(c => c.Id == offeringId);
+        }
+    }
+
+    private async Task RemoveCourse(int offeringId)
+    {
+        
+        selectedCourses.RemoveAll(c => c.Id == offeringId);
+
+        var response = await Http.DeleteAsync($"https://localhost:7199/api/registration/remove/{studentRegNum}/{offeringId}");
+        if (response.IsSuccessStatusCode)
+        {
+            message = "Course removed successfully.";
+        }
+        else
+        {
+            message = "Error removing course.";
+        }
+    }
+
+    private async Task SubmitRegistration()
+    {
+        var res = await Http.PostAsync($"https://localhost:7199/api/registration/submit/{studentRegNum}", null);
+        message = await res.Content.ReadAsStringAsync();
+        if (res.IsSuccessStatusCode)
+            selectedCourses.Clear();
+    }
+
+    private async Task ViewPreviousRegistration()
+    {
+        previousCourses = await Http.GetFromJsonAsync<List<ClassOfferingDto>>(
+            $"https://localhost:7199/api/registration/schedule/{studentRegNum}");
+    }
+
+    public class AddCourseRequest
+    {
+        public long StudentId { get; set; }
+        public int ClassOfferingId { get; set; }
+    }
+
+    public class ClassOfferingDto
+    {
+        public int Id { get; set; }
+        public string? CourseTitle { get; set; }
+        public string? LecturerName { get; set; }
+        public string? Day { get; set; }
+        public string? TimeSlot { get; set; }
+        public int CreditHours { get; set; }
+    }
+
+    public class RegistrationFormDto
+    {
+        public int Id { get; set; }
+        public bool IsSubmitted { get; set; }
+        public List<RegistrationLineDto> Lines { get; set; } = new();
+    }
+
+    public class RegistrationLineDto
+    {
+        public ClassOfferingDto ClassOffering { get; set; } = new();
+    }
+}

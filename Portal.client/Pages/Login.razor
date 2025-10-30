@@ -1,0 +1,66 @@
+﻿@page "/"
+@inject HttpClient Http
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<div class="login-container">
+    <h2>Login</h2>
+
+    <div class="login-box">
+        <input placeholder="Username" @bind="username" class="form-control mb-2" />
+        <input placeholder="Password" type="password" @bind="password" class="form-control mb-3" />
+        <button class="btn btn-primary w-100" @onclick="LoginUser">Login</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert alert-warning mt-3">@message</div>
+    }
+</div>
+@code {
+    string username = "";
+    string password = "";
+    private string? message;
+
+    private async Task LoginUser()
+    {
+        try
+        {
+            var loginData = new { username, password };
+            var response = await Http.PostAsJsonAsync("https://localhost:7199/api/auth/login", loginData);
+
+            if (response.IsSuccessStatusCode)
+            {
+
+                var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+
+                await JS.InvokeVoidAsync("localStorage.setItem", "userId", username);
+                await JS.InvokeVoidAsync("localStorage.setItem", "token", result!.token);
+                await JS.InvokeVoidAsync("localStorage.setItem", "role", result.role);
+
+                message = "Login successful!";
+
+
+                if (result.role == "Student")
+                    Nav.NavigateTo("/home", true);
+                else if (result.role == "Admin")
+                    Nav.NavigateTo("/dashboard", true);
+            }
+            else
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                message = $"Invalid credentials ({response.StatusCode}) → {body}";
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"Error: {ex.Message}";
+        }
+    }
+
+    public class LoginResponse
+    {
+        public string token { get; set; } = "";
+        public string role { get; set; } = "";
+    }
+}

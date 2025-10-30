@@ -1,0 +1,30 @@
+﻿@page "/home"
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<h3>Welcome to the Student Portal</h3>
+<p class="text-muted">Choose an action below:</p>
+
+<div class="d-flex flex-column gap-3 mt-4">
+    <button class="btn btn-primary" @onclick="@(() => Nav.NavigateTo("/registration", true))">
+         Register for Courses
+    </button>
+
+    <button class="btn btn-secondary" @onclick="@(() => Nav.NavigateTo("/schedule", true))">
+         View Schedule
+    </button>
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+        var role = await JS.InvokeAsync<string>("localStorage.getItem", "role");
+
+        
+        if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(role))
+        {
+            Nav.NavigateTo("/", true);
+        }
+    }
+}
